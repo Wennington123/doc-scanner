@@ -109,7 +109,7 @@ def _quad_metrics(V: np.ndarray, paper: np.ndarray, q: np.ndarray) -> dict | Non
         n_tot = 0
         for t in np.linspace(0.15, 0.85, 9):
             base = p1 + (p2 - p1) * t
-            for off in (0.012, 0.025, 0.04, 0.06):
+            for off in (0.003, 0.006, 0.010, 0.015):
                 n_tot += 1
                 po = base + n * L * off
                 pi = base - n * L * off
@@ -118,7 +118,7 @@ def _quad_metrics(V: np.ndarray, paper: np.ndarray, q: np.ndarray) -> dict | Non
                     out_v.append(float(V[int(po[1]), int(po[0])]))
                 if 0 <= pi[0] < sw and 0 <= pi[1] < sh:
                     in_v.append(float(V[int(pi[1]), int(pi[0])]))
-        cl = n_out < 0.5 * n_tot
+        cl = n_out < 0.25 * n_tot
         clipped.append(cl)
         if cl:
             supported.append(False)
@@ -210,7 +210,7 @@ def find_document(img: np.ndarray) -> tuple[np.ndarray, str]:
         if not dup:
             uniq.append((q, src))
 
-    valid: list[tuple[float, float, np.ndarray, str]] = []
+    valid: list[tuple[float, float, int, np.ndarray, str]] = []
     content: list[tuple[float, float, np.ndarray, str]] = []
     dbg = bool(os.environ.get("DOCSCAN_DEBUG"))
     for q, src in uniq:
@@ -218,7 +218,7 @@ def find_document(img: np.ndarray) -> tuple[np.ndarray, str]:
         if m is None:
             continue
         if m["valid_paper"]:
-            valid.append((m["area"], m["purity"], q, src))
+            valid.append((m["area"], m["purity"], m["measurable"], q, src))
         if (0.15 <= m["area"] <= 0.80 and m["purity"] >= 0.85
                 and m["min_side"] >= 0.15 and m["right_angles"]
                 and not m["opp_clipped"]):
@@ -231,7 +231,12 @@ def find_document(img: np.ndarray) -> tuple[np.ndarray, str]:
                   file=sys.stderr)
 
     if valid:
-        _, _, q, src = max(valid, key=lambda t: (t[0], t[1]))
+        # Entre candidatos de area parecida, prefere o que teve os 4 lados
+        # verificados contra o fundo (evita um quadrilatero que so encosta na
+        # borda da foto e corta uma tira do documento).
+        max_area = max(t[0] for t in valid)
+        near = [t for t in valid if t[0] >= 0.93 * max_area]
+        _, _, _, q, src = max(near, key=lambda t: (t[2] == 4, t[0], t[1]))
         return q / scale, f"folha ({src})"
     if content:
         _, _, q, src = max(content, key=lambda t: (t[0], t[1]))
