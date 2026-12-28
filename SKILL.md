@@ -29,7 +29,7 @@ python3 ~/.config/opencode/skills/doc-scanner/scripts/docscan.py \
 - `--mode`: `gray` (padrão, tons de cinza com contraste suave), `color` (mantém cores) ou `bw` (alto contraste, estilo xerox).
 - `--rotate`: `auto` (detecta com tesseract), ou force `0`, `90`, `180`, `270` (graus no sentido anti-horário) quando o resultado sair de cabeça para baixo.
 - `--page`: `A4` (padrão; paisagem/retrato acompanha a imagem via `--auto-orient`), `original` (página do tamanho da imagem) ou `LxL` em mm (ex.: `210x297`).
-- `--no-enhance`: desliga realce de iluminação/contraste.
+- `--no-enhance`: pula o realce de iluminação/contraste/nitidez, mas ainda converte para o `--mode` escolhido (útil para cartões coloridos ou fotos já boas).
 - `--trim N`: recorte extra de `N` px em cada borda depois da correção (ex.: para eliminar sobra do espiral).
 - `--points "x1,y1;x2,y2;x3,y3;x4,y4"`: cantos manuais do documento na imagem original (topo-esquerda, topo-direita, baixo-direita, baixo-esquerda). Use como último recurso se a detecção automática falhar.
 - `--debug-dir DIR`: salva as páginas intermediárias em PNG para inspeção.

@@ -13,9 +13,10 @@ nada sai da sua máquina.
 
 ## O que faz
 
-- **Recorta o documento**: detecta a folha pelo contraste com a mesa/fundo e
-  descarta o que está fora. Quando a folha não dá para separar sozinha (espiral,
-  fundo claro etc.), usa a maior moldura impressa como base e abre 6% de margem.
+- **Recorta o documento**: detecta a folha (ou cartão) pelo contraste com a
+  mesa/fundo e descarta o que está fora — funciona com papel branco e com
+  cartões coloridos. Quando o contorno sozinho não basta (espiral, fundo claro
+  etc.), usa a maior moldura impressa como base e abre 6% de margem.
 - **Corrige a perspectiva**: deixa o documento retangular e alinhado, mesmo
   fotografado torto.
 - **Orienta a página**: usa o tesseract (OSD) para descobrir a rotação e deixar o
@@ -84,7 +85,7 @@ Sem `--output`, o PDF é salvo como `docscan.pdf` ao lado da primeira imagem.
 | `--page` | `A4`, `original` ou `LARGxALT` em mm | `A4` |
 | `--trim N` | recorte extra de N px em cada borda | `0` |
 | `--points` | cantos manuais: `"x1,y1;x2,y2;x3,y3;x4,y4"` | detecção automática |
-| `--no-enhance` | não aplica realce de iluminação/contraste | — |
+| `--no-enhance` | pula o realce; ainda converte para o `--mode` escolhido | — |
 | `--debug-dir DIR` | salva as páginas intermediárias em PNG | — |
 
 Para ver os candidatos de recorte avaliados: `DOCSCAN_DEBUG=1 python3 scripts/docscan.py ...`

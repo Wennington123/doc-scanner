@@ -77,7 +77,7 @@ def _angles_deg(q: np.ndarray) -> list[float]:
     return out
 
 
-def _quad_metrics(V: np.ndarray, S: np.ndarray, paper: np.ndarray, q: np.ndarray) -> dict | None:
+def _quad_metrics(V: np.ndarray, paper: np.ndarray, q: np.ndarray) -> dict | None:
     """Mede pureza (quanto do quad e papel) e suporte das bordas (contraste com o fundo)."""
     sh, sw = V.shape
     mask = np.zeros((sh, sw), np.uint8)
@@ -166,8 +166,8 @@ def find_document(img: np.ndarray) -> tuple[np.ndarray, str]:
     blur = cv2.GaussianBlur(gray, (5, 5), 0)
     hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
     V = hsv[:, :, 2].astype(np.float32)
-    S = hsv[:, :, 1].astype(np.float32)
-    paper = (V > 150) & (S < 70)
+    # "papel" aqui e so a parte clara/colorida do documento (vale para folha branca e cartao colorido).
+    paper = V > 120
 
     raw: list[tuple[np.ndarray, str]] = []
 
@@ -188,7 +188,7 @@ def find_document(img: np.ndarray) -> tuple[np.ndarray, str]:
     add(cnts, "borda-interna")
 
     # 2) Segmentacao por brilho (folha clara sobre mesa escura).
-    for t in (140, 160, 180, 200):
+    for t in (80, 100, 120, 140, 160, 180, 200):
         m = (cv2.GaussianBlur(gray, (9, 9), 0) > t).astype(np.uint8) * 255
         m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (15, 15)))
         m = cv2.morphologyEx(m, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
@@ -204,26 +204,25 @@ def find_document(img: np.ndarray) -> tuple[np.ndarray, str]:
     for q, src in raw:
         dup = False
         for u, _ in uniq:
-            if float(np.mean(np.linalg.norm(q - u, axis=1))) < 0.02 * max(sh, sw):
+            if float(np.mean(np.linalg.norm(q - u, axis=1))) < 0.006 * max(sh, sw):
                 dup = True
                 break
         if not dup:
             uniq.append((q, src))
 
-    valid: list[tuple[float, np.ndarray, str]] = []
-    content: list[tuple[float, np.ndarray, str]] = []
+    valid: list[tuple[float, float, np.ndarray, str]] = []
+    content: list[tuple[float, float, np.ndarray, str]] = []
     dbg = bool(os.environ.get("DOCSCAN_DEBUG"))
     for q, src in uniq:
-        m = _quad_metrics(V, S, paper, q)
+        m = _quad_metrics(V, paper, q)
         if m is None:
             continue
-        score = m["area"] * m["purity"]
         if m["valid_paper"]:
-            valid.append((score, q, src))
+            valid.append((m["area"], m["purity"], q, src))
         if (0.15 <= m["area"] <= 0.80 and m["purity"] >= 0.85
                 and m["min_side"] >= 0.15 and m["right_angles"]
                 and not m["opp_clipped"]):
-            content.append((score, q, src))
+            content.append((m["area"], m["purity"], q, src))
         if dbg:
             a = q / scale
             print(f"  [cand] {src}: area={m['area']:.2f} purity={m['purity']:.2f} "
@@ -232,10 +231,10 @@ def find_document(img: np.ndarray) -> tuple[np.ndarray, str]:
                   file=sys.stderr)
 
     if valid:
-        score, q, src = max(valid, key=lambda t: t[0])
+        _, _, q, src = max(valid, key=lambda t: (t[0], t[1]))
         return q / scale, f"folha ({src})"
     if content:
-        score, q, src = max(content, key=lambda t: t[0])
+        _, _, q, src = max(content, key=lambda t: (t[0], t[1]))
         c = q.mean(axis=0)
         q = (q - c) * 1.06 + c  # margem extra para nao cortar conteudo na borda
         return q / scale, f"conteudo+6% ({src})"
@@ -331,6 +330,18 @@ def enhance(img: np.ndarray, mode: str) -> np.ndarray:
     return cv2.addWeighted(gray, 1.25, sharp, -0.25, 0)
 
 
+def apply_mode(img: np.ndarray, mode: str) -> np.ndarray:
+    """Converte para o modo pedido sem realce (usado com --no-enhance)."""
+    if mode == "color":
+        return img
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    if mode == "bw":
+        gray = cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+                                     cv2.THRESH_BINARY, 35, 18)
+        return cv2.medianBlur(gray, 3)
+    return gray
+
+
 def trim(img: np.ndarray, px: int) -> np.ndarray:
     if px <= 0:
         return img
@@ -415,7 +426,9 @@ def main() -> int:
                 ccw, rot_note = int(args.rotate) % 360, f"manual {args.rotate} anti-horario"
             page = rotate_ccw(warped, ccw)
             page = trim(page, args.trim)
-            if not args.no_enhance:
+            if args.no_enhance:
+                page = apply_mode(page, args.mode)
+            else:
                 page = enhance(page, args.mode)
 
             png_path = tmpdir / f"page_{i:03d}.png"
